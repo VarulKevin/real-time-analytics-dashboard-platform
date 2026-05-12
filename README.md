@@ -282,22 +282,6 @@ Protects login endpoints from brute-force attacks.
 
 ---
 
-# Engineering Concepts Demonstrated
-
-- REST API Design
-- Backend Architecture
-- Middleware Design
-- Real-Time Communication
-- Authentication & Authorization
-- Database Relationships
-- MVC Architecture
-- Docker Containerization
-- API Security
-- Environment Configuration
-- Frontend/Backend Integration
-
----
-
 # Future Improvements
 
 - Redis caching
@@ -310,28 +294,10 @@ Protects login endpoints from brute-force attacks.
 
 ---
 
-# Resume Impact
-
-This project demonstrates:
-- Production-style backend engineering
-- Real-time systems development
-- API-first architecture
-- Secure authentication systems
-- Infrastructure & deployment understanding
-- Full-stack integration skills
-
-Suitable for:
-- Backend Engineering Roles
-- Full Stack Roles
-- SaaS/FinTech Startups
-- Platform Engineering Internships
-- Stripe-style engineering environments
-
----
 
 # Author
 
-Karan Demta
+Varul Demta
 
 ---
 
