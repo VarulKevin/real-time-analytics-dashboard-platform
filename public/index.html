@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Dashboard</title>
+  <style>
+    body {
+      font-family: Arial;
+      background: linear-gradient(135deg,#667eea,#764ba2);
+      padding:20px;
+    }
+
+    .container {
+      max-width:750px;
+      margin:auto;
+      background:white;
+      padding:20px;
+      border-radius:12px;
+    }
+
+    input {
+      width:100%;
+      padding:10px;
+      margin-top:8px;
+    }
+
+    button {
+      padding:8px 12px;
+      margin-top:8px;
+      border:none;
+      border-radius:6px;
+      cursor:pointer;
+    }
+
+    .btn-primary { background:#667eea;color:white; }
+    .btn-danger { background:#dc3545;color:white; }
+    .btn-success { background:#28a745;color:white; }
+    .btn-edit { background:#ffc107;color:black; }
+
+    .topbar {
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+    }
+
+    .item {
+      margin-top:10px;
+      padding:10px;
+      background:#f8f9fa;
+      border-radius:8px;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+    }
+
+    .pagination {
+      margin-top:15px;
+      text-align:center;
+    }
+
+    small { color: gray; }
+  </style>
+</head>
+<body>
+
+<div class="container" id="authBox">
+  <h3>Login / Register</h3>
+  <input id="username">
+  <input id="password" type="password">
+  <button class="btn-primary" onclick="login()">Login</button>
+  <button class="btn-success" onclick="register()">Register</button>
+</div>
+
+<div class="container" id="app" style="display:none;">
+
+  <div class="topbar">
+    <div>
+      <span id="roleDisplay"></span><br>
+      <small id="lastLogin"></small><br>
+      <small id="clock"></small>
+    </div>
+    <button class="btn-danger" onclick="logout()">Logout</button>
+  </div>
+
+  <h3>Items</h3>
+
+  <input id="name" placeholder="Add item">
+  <button class="btn-success" onclick="addItem()">Add</button>
+
+  <div id="items"></div>
+
+  <div class="pagination">
+    <button onclick="prevPage()">Prev</button>
+    <span id="pageInfo"></span>
+    <button onclick="nextPage()">Next</button>
+  </div>
+
+  <div id="adminSection" style="display:none;">
+    <h3>User Management</h3>
+    <input id="userSearch" oninput="loadUsers()" placeholder="Search users">
+    <div id="users"></div>
+
+    <h3>Activity Logs</h3>
+    <div id="activityLogs"></div>
+
+    <h3>Login History</h3>
+    <div id="sessions"></div>
+  </div>
+
+</div>
+
+<script>
+const API = "http://localhost:3000";
+let token = localStorage.getItem("token");
+let user = null;
+let page = 1;
+let totalPages = 1;
+
+if(token) showApp();
+
+function parseJwt(t){ return JSON.parse(atob(t.split('.')[1])); }
+
+// LOGIN
+async function login(){
+  const res = await fetch(`${API}/auth/login`,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({username:username.value,password:password.value})
+  });
+
+  const data = await res.json();
+  token = data.token;
+  localStorage.setItem("token",token);
+
+  showApp();
+}
+
+// REGISTER
+async function register(){
+  await fetch(`${API}/auth/register`,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({username:username.value,password:password.value})
+  });
+  alert("Registered");
+}
+
+// LOGOUT
+function logout(){
+  localStorage.removeItem("token");
+  location.reload();
+}
+
+// SHOW APP
+function showApp(){
+  authBox.style.display='none';
+  app.style.display='block';
+
+  user = parseJwt(token);
+  roleDisplay.innerText = "Role: " + user.role;
+
+  if(user.last_login){
+    lastLogin.innerText =
+      "Last login: " + new Date(user.last_login).toLocaleString();
+  } else {
+    lastLogin.innerText = "First login";
+  }
+
+  startClock();
+
+  if(user.role==="admin"){
+    adminSection.style.display='block';
+    loadUsers();
+    loadActivity();
+    loadSessions();
+  }
+
+  loadItems();
+}
+
+// CLOCK
+function startClock() {
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').innerText =
+      now.toLocaleDateString() + " • " + now.toLocaleTimeString();
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+}
+
+// LOAD ITEMS
+async function loadItems(){
+  const res = await fetch(`${API}/items?page=${page}`,{
+    headers:{Authorization:`Bearer ${token}`}
+  });
+
+  const data = await res.json();
+
+  totalPages = data.totalPages || 1;
+  renderItems(data.items || data);
+
+  pageInfo.innerText = `Page ${page} / ${totalPages}`;
+}
+
+// PAGINATION
+function nextPage(){
+  if(page < totalPages){
+    page++;
+    loadItems();
+  }
+}
+
+function prevPage(){
+  if(page > 1){
+    page--;
+    loadItems();
+  }
+}
+
+// ✅ UPDATED RENDER (WITH EDIT FEATURE)
+function renderItems(items) {
+  const itemsDiv = document.getElementById('items');
+  itemsDiv.innerHTML = '';
+
+  items.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'item';
+
+    div.innerHTML = `
+      <span id="text-${item.id}">
+        ${item.name}<br>
+        <small>${new Date(item.created_at).toLocaleString()}</small>
+      </span>
+
+      <input id="input-${item.id}" value="${item.name}" style="display:none; width:50%">
+
+      <div>
+        <button class="btn-edit" onclick="startEdit(${item.id})">Edit</button>
+        <button class="btn-success" id="save-${item.id}" style="display:none;" onclick="saveEdit(${item.id})">Save</button>
+        <button id="cancel-${item.id}" style="display:none;" onclick="cancelEdit(${item.id})">Cancel</button>
+        <button class="btn-danger" onclick="del(${item.id})">❌</button>
+      </div>
+    `;
+
+    itemsDiv.appendChild(div);
+  });
+}
+
+// EDIT FUNCTIONS
+function startEdit(id){
+  document.getElementById(`text-${id}`).style.display='none';
+  document.getElementById(`input-${id}`).style.display='inline';
+  document.getElementById(`save-${id}`).style.display='inline';
+  document.getElementById(`cancel-${id}`).style.display='inline';
+}
+
+function cancelEdit(id){
+  document.getElementById(`text-${id}`).style.display='block';
+  document.getElementById(`input-${id}`).style.display='none';
+  document.getElementById(`save-${id}`).style.display='none';
+  document.getElementById(`cancel-${id}`).style.display='none';
+}
+
+async function saveEdit(id){
+  const value = document.getElementById(`input-${id}`).value.trim();
+
+  if(!value){
+    alert("Enter name");
+    return;
+  }
+
+  await fetch(`${API}/items/${id}`,{
+    method:'PUT',
+    headers:{
+      'Content-Type':'application/json',
+      Authorization:`Bearer ${token}`
+    },
+    body: JSON.stringify({name:value})
+  });
+
+  loadItems();
+}
+
+// ADD ITEM
+async function addItem(){
+  const nameInput = document.getElementById('name');
+  const value = nameInput.value.trim();
+
+  if(!value){
+    alert("Enter item name");
+    return;
+  }
+
+  await fetch(`${API}/items`,{
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      Authorization:`Bearer ${token}`
+    },
+    body: JSON.stringify({name:value})
+  });
+
+  nameInput.value='';
+  page=1;
+  loadItems();
+}
+
+// DELETE ITEM
+async function del(id){
+  await fetch(`${API}/items/${id}`,{
+    method:'DELETE',
+    headers:{Authorization:`Bearer ${token}`}
+  });
+
+  loadItems();
+}
+</script>
+
+</body>
+</html>
